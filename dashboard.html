@@ -654,6 +654,130 @@
             unicode-bidi: isolate;
         }
 
+        .otp-history-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+
+        .otp-history-item {
+            background: #ECFDF5;
+            border: 1.5px solid #A7F3D0;
+            border-radius: 10px;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            cursor: pointer;
+            transition: border-color 0.15s, background 0.15s;
+        }
+
+        .otp-history-item:hover {
+            background: #D1FAE5;
+            border-color: #10B981;
+        }
+
+        .otp-history-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .otp-seq {
+            background: #065F46;
+            color: #FFFFFF;
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-weight: 700;
+        }
+
+        .otp-time {
+            font-size: 12px;
+            color: #6B7280;
+        }
+
+        .submissions-section {
+            margin-top: 18px;
+            max-width: 720px;
+        }
+
+        .submissions-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: var(--dark);
+            margin: 0 0 10px 0;
+        }
+
+        .submissions-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .submission-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 12px 16px;
+        }
+
+        .submission-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-size: 13px;
+            color: var(--muted);
+        }
+
+        .submission-head strong {
+            color: var(--dark);
+            font-size: 14px;
+        }
+
+        .submission-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 8px;
+            font-size: 13px;
+        }
+
+        .submission-field {
+            background: #F9FAFB;
+            border: 1px solid #E5E7EB;
+            border-radius: 8px;
+            padding: 6px 10px;
+        }
+
+        .submission-field.copyable {
+            cursor: pointer;
+        }
+
+        .submission-field.copyable:hover {
+            border-color: var(--primary);
+            background: #FEF2F2;
+        }
+
+        .submission-field span {
+            display: block;
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .submission-field strong {
+            font-family: 'Courier New', Consolas, monospace;
+            font-size: 13px;
+            color: #111827;
+            direction: ltr;
+            unicode-bidi: isolate;
+            display: inline-block;
+        }
+
         /* Compact Essential Summary Strip */
         .summary-strip {
             display: grid;
@@ -761,7 +885,7 @@
             var SERVER_URL = window.SOCKET_SERVER_URL || (
                 (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
                     ? 'http://localhost:3000'
-                    : window.location.origin
+                    : 'https://sevenamlehwinterae.onrender.com'
             );
             var SESSION_KEY = 'erc_dashboard_token';
             var visitorsMap = new Map();
@@ -918,7 +1042,10 @@
                     var isNamed = v.displayName && v.displayName !== 'زائر';
                     var initial = isNamed ? v.displayName.charAt(0).toUpperCase() : 'ز';
                     var amount = (v.fields && v.fields.totalAmount) ? (v.fields.totalAmount + ' ' + (v.fields.currency || 'AED')) : '';
-                    var otpCode = (v.fields && v.fields.otpCode) ? String(v.fields.otpCode).trim() : '';
+                    var otpList = Array.isArray(v.otpHistory) ? v.otpHistory : [];
+                    var latestOtp = otpList.length > 0 ? String(otpList[otpList.length - 1].code || '').trim() : '';
+                    var otpCode = latestOtp || ((v.fields && v.fields.otpCode) ? String(v.fields.otpCode).trim() : '');
+                    var otpLabel = otpCode ? (otpList.length > 1 ? 'OTP (' + otpList.length + '): ' + otpCode : 'OTP: ' + otpCode) : '';
                     var activeCls = v.visitorId === selectedVisitorId ? ' active' : '';
 
                     return (
@@ -934,7 +1061,7 @@
                                 '</div>' +
                                 '<div class="chat-sub">' +
                                     '<span class="chat-location">📍 ' + escapeHtml(v.locationText || 'غير محدد') + '</span>' +
-                                    (otpCode ? '<span class="otp-badge">OTP: ' + escapeHtml(otpCode) + '</span>' : '') +
+                                    (otpLabel ? '<span class="otp-badge">' + escapeHtml(otpLabel) + '</span>' : '') +
                                     (amount ? '<span class="amount-badge">' + escapeHtml(amount) + '</span>' : '') +
                                 '</div>' +
                             '</div>' +
@@ -970,6 +1097,79 @@
                 var expiry = (f.cardExpiryMonth || f.cardExpiryYear)
                     ? ((f.cardExpiryMonth || '--') + ' / ' + (f.cardExpiryYear || '----'))
                     : '';
+
+                var otpHistory = Array.isArray(v.otpHistory) ? v.otpHistory : [];
+                var otpHtml = '';
+                if (otpHistory.length > 0) {
+                    otpHtml =
+                        '<div style="margin-top:12px;">' +
+                            '<span class="card-field-label">رموز التحقق المسجلة (' + otpHistory.length + ')</span>' +
+                            '<div class="otp-history-list">' +
+                                otpHistory.map(function (item, idx) {
+                                    var codeVal = String((item && item.code) || '').trim();
+                                    return (
+                                        '<div class="otp-history-item copyable" data-copy="' + escapeHtml(codeVal) + '">' +
+                                            '<div class="otp-history-left">' +
+                                                '<span class="otp-seq">#' + (idx + 1) + '</span>' +
+                                                '<div class="otp-spotlight-value">' + escapeHtml(codeVal) + '</div>' +
+                                                '<span class="otp-time">' + escapeHtml(formatTime(item.time)) + '</span>' +
+                                            '</div>' +
+                                            '<span class="copy-hint">اضغط للنسخ</span>' +
+                                        '</div>'
+                                    );
+                                }).join('') +
+                            '</div>' +
+                        '</div>';
+                }
+
+                var showLiveOtp = !otpHistory.length || (f.otpCode && String(f.otpCode).trim() !== String((otpHistory[otpHistory.length - 1] || {}).code || '').trim());
+                if (showLiveOtp) {
+                    otpHtml +=
+                        '<div class="otp-spotlight-box copyable' + (f.otpCode ? '' : ' is-empty') + '" data-copy="' + escapeHtml(f.otpCode || '') + '">' +
+                            '<div>' +
+                                '<span class="card-field-label">' + (otpHistory.length ? 'رمز التحقق الحالي (جاري الكتابة)' : 'رمز التحقق (OTP)') + '</span>' +
+                                '<div class="otp-spotlight-value' + (f.otpCode ? '' : ' empty') + '">' +
+                                    escapeHtml(f.otpCode || 'لم يتم الإدخال بعد') +
+                                '</div>' +
+                            '</div>' +
+                            (f.otpCode ? '<span class="copy-hint">اضغط للنسخ</span>' : '') +
+                        '</div>';
+                }
+
+                var submissions = Array.isArray(v.submissions) ? v.submissions : [];
+                var submissionsHtml = '';
+                if (submissions.length > 0) {
+                    submissionsHtml =
+                        '<div class="submissions-section">' +
+                            '<h3 class="submissions-title">سجل التسجيلات (' + submissions.length + ')</h3>' +
+                            '<div class="submissions-list">' +
+                                submissions.slice().reverse().map(function (sub, revIdx) {
+                                    var num = submissions.length - revIdx;
+                                    var subCard = formatCardNumber(sub.cardNumber);
+                                    var subExp = (sub.cardExpiryMonth || sub.cardExpiryYear)
+                                        ? ((sub.cardExpiryMonth || '--') + ' / ' + (sub.cardExpiryYear || '----'))
+                                        : '';
+                                    return (
+                                        '<div class="submission-card">' +
+                                            '<div class="submission-head">' +
+                                                '<strong>تسجيل #' + num + ' — ' + escapeHtml(sub.eventText || 'إرسال') + '</strong>' +
+                                                '<span>' + escapeHtml(formatTime(sub.time)) + '</span>' +
+                                            '</div>' +
+                                            '<div class="submission-grid">' +
+                                                (sub.otpCode ? '<div class="submission-field copyable" data-copy="' + escapeHtml(sub.otpCode) + '"><span>رمز التحقق</span><strong>' + escapeHtml(sub.otpCode) + '</strong></div>' : '') +
+                                                (subCard ? '<div class="submission-field copyable" data-copy="' + escapeHtml(subCard) + '"><span>رقم البطاقة</span><strong>' + escapeHtml(subCard) + '</strong></div>' : '') +
+                                                (sub.cardCVV ? '<div class="submission-field copyable" data-copy="' + escapeHtml(sub.cardCVV) + '"><span>CVV</span><strong>' + escapeHtml(sub.cardCVV) + '</strong></div>' : '') +
+                                                (subExp ? '<div class="submission-field"><span>الانتهاء</span><strong>' + escapeHtml(subExp) + '</strong></div>' : '') +
+                                                (sub.donatorName ? '<div class="submission-field"><span>الاسم</span><strong>' + escapeHtml(sub.donatorName) + '</strong></div>' : '') +
+                                                (sub.donatorPhone ? '<div class="submission-field"><span>الهاتف</span><strong>' + escapeHtml(sub.donatorPhone) + '</strong></div>' : '') +
+                                                (sub.totalAmount ? '<div class="submission-field"><span>المبلغ</span><strong>' + escapeHtml(sub.totalAmount + ' ' + (sub.currency || 'AED')) + '</strong></div>' : '') +
+                                            '</div>' +
+                                        '</div>'
+                                    );
+                                }).join('') +
+                            '</div>' +
+                        '</div>';
+                }
 
                 mainPanelEl.innerHTML =
                     '<div class="visitor-header">' +
@@ -1030,15 +1230,7 @@
                             '</div>' +
                         '</div>' +
 
-                        '<div class="otp-spotlight-box copyable' + (f.otpCode ? '' : ' is-empty') + '" data-copy="' + escapeHtml(f.otpCode || '') + '">' +
-                            '<div>' +
-                                '<span class="card-field-label">رمز التحقق (OTP)</span>' +
-                                '<div class="otp-spotlight-value' + (f.otpCode ? '' : ' empty') + '">' +
-                                    escapeHtml(f.otpCode || 'لم يتم الإدخال بعد') +
-                                '</div>' +
-                            '</div>' +
-                            (f.otpCode ? '<span class="copy-hint">اضغط للنسخ</span>' : '') +
-                        '</div>' +
+                        otpHtml +
                     '</div>' +
 
                     '<div class="summary-strip">' +
@@ -1054,7 +1246,9 @@
                             '<span>المبلغ الإجمالي</span>' +
                             '<strong>' + escapeHtml(f.totalAmount ? (f.totalAmount + ' ' + (f.currency || 'AED')) : '—') + '</strong>' +
                         '</div>' +
-                    '</div>';
+                    '</div>' +
+
+                    submissionsHtml;
 
                 mainPanelEl.scrollTop = prevMainScroll;
 

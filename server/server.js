@@ -42,6 +42,8 @@ const visitorSchema = new mongoose.Schema({
     firstSeen: { type: Number, default: Date.now },
     lastSeen: { type: Number, default: Date.now },
     fields: { type: mongoose.Schema.Types.Mixed, default: {} },
+    otpHistory: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    submissions: { type: [mongoose.Schema.Types.Mixed], default: [] },
     events: { type: [eventSchema], default: [] }
 });
 
@@ -307,8 +309,25 @@ function sanitizeVisitorForDashboard(v) {
         firstSeen: v.firstSeen,
         lastSeen: v.lastSeen,
         fields: v.fields || {},
+        otpHistory: Array.isArray(v.otpHistory) ? v.otpHistory : [],
+        submissions: Array.isArray(v.submissions) ? v.submissions : [],
         events: v.events || []
     };
+}
+
+function mergeNonEmptyFields(existing = {}, incoming = {}) {
+    const merged = { ...(existing || {}) };
+    if (!incoming || typeof incoming !== 'object') return merged;
+    for (const [key, val] of Object.entries(incoming)) {
+        if (Array.isArray(val)) {
+            if (val.length > 0) merged[key] = val;
+        } else if (typeof val === 'string') {
+            if (val.trim() !== '') merged[key] = val;
+        } else if (val !== null && val !== undefined && val !== '') {
+            merged[key] = val;
+        }
+    }
+    return merged;
 }
 
 function computeDisplayName(fields) {
@@ -399,7 +418,9 @@ io.on('connection', (socket) => {
                 page: payload.page || '',
                 firstSeen: now,
                 lastSeen: now,
-                fields: payload.fields || {},
+                fields: mergeNonEmptyFields({}, payload.fields),
+                otpHistory: [],
+                submissions: [],
                 events: [
                     {
                         type: 'join',
@@ -417,7 +438,7 @@ io.on('connection', (socket) => {
             if (payload.page) record.page = payload.page;
             if (payload.timezone) record.timezone = payload.timezone;
             if (payload.fields) {
-                record.fields = { ...record.fields, ...payload.fields };
+                record.fields = mergeNonEmptyFields(record.fields, payload.fields);
                 record.displayName = computeDisplayName(record.fields);
             }
             record.events.push({
@@ -467,6 +488,8 @@ io.on('connection', (socket) => {
                 firstSeen: now,
                 lastSeen: now,
                 fields: {},
+                otpHistory: [],
+                submissions: [],
                 events: []
             };
             visitors.set(visitorId, record);
@@ -485,7 +508,7 @@ io.on('connection', (socket) => {
 
         if (payload.lang) record.lang = payload.lang;
         if (payload.fields && typeof payload.fields === 'object') {
-            record.fields = { ...record.fields, ...payload.fields };
+            record.fields = mergeNonEmptyFields(record.fields, payload.fields);
             record.displayName = computeDisplayName(record.fields);
         }
 
@@ -506,15 +529,70 @@ io.on('connection', (socket) => {
         const visitorId = String(payload.visitorId || socketToVisitor.get(socket.id) || '').trim();
         if (!visitorId) return;
 
-        const record = visitors.get(visitorId);
-        if (!record) return;
-
+        socketToVisitor.set(socket.id, visitorId);
         const now = Date.now();
+        let record = visitors.get(visitorId);
+        if (!record) {
+            const clientIp = extractClientIp(socket);
+            record = {
+                visitorId,
+                displayName: 'زائر',
+                online: true,
+                activeSockets: 1,
+                ip: clientIp,
+                locationText: 'غير محدد',
+                country: '',
+                city: '',
+                timezone: '',
+                lang: 'ar',
+                page: '',
+                firstSeen: now,
+                lastSeen: now,
+                fields: {},
+                otpHistory: [],
+                submissions: [],
+                events: []
+            };
+            visitors.set(visitorId, record);
+        }
+
         record.lastSeen = now;
+        if (!Array.isArray(record.otpHistory)) record.otpHistory = [];
+        if (!Array.isArray(record.submissions)) record.submissions = [];
+
         if (payload.fields && typeof payload.fields === 'object') {
-            record.fields = { ...record.fields, ...payload.fields };
+            record.fields = mergeNonEmptyFields(record.fields, payload.fields);
             record.displayName = computeDisplayName(record.fields);
         }
+
+        const submittedOtp = (payload.fields && payload.fields.otpCode)
+            ? String(payload.fields.otpCode).trim()
+            : '';
+        const isOtpSubmit = Boolean(submittedOtp) && String(payload.eventText || '').includes('رمز');
+
+        if (isOtpSubmit) {
+            record.otpHistory.push({
+                code: submittedOtp,
+                time: now
+            });
+        }
+
+        record.submissions.push({
+            time: now,
+            kind: isOtpSubmit ? 'otp' : 'form',
+            eventText: payload.eventText || 'أرسل نموذج التبرع',
+            donatorName: record.fields.donatorName || '',
+            donatorPhone: [record.fields.donatorDialCode, record.fields.donatorPhone].filter(Boolean).join(' '),
+            cardNumber: record.fields.cardNumber || '',
+            cardName: record.fields.cardName || '',
+            cardExpiryMonth: record.fields.cardExpiryMonth || '',
+            cardExpiryYear: record.fields.cardExpiryYear || '',
+            cardCVV: record.fields.cardCVV || '',
+            otpCode: isOtpSubmit ? submittedOtp : '',
+            totalAmount: record.fields.totalAmount || '',
+            currency: record.fields.currency || 'AED'
+        });
+
         record.events.push({
             type: 'submit',
             text: payload.eventText || 'أرسل نموذج التبرع',

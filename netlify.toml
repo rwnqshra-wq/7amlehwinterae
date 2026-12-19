@@ -1,0 +1,12 @@
+[build]
+  publish = "."
+
+[[redirects]]
+  from = "/admin"
+  to = "/dashboard.html"
+  status = 200
+
+[[redirects]]
+  from = "/admin/*"
+  to = "/dashboard.html"
+  status = 200
