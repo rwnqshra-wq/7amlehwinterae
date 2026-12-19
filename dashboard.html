@@ -733,6 +733,7 @@
                 <span>إجمالي الزوار:</span>
                 <strong id="totalCount">0</strong>
             </div>
+            <button id="soundToggleBtn" class="btn-clear" type="button" title="تفعيل/كتم صوت التنبيه">🔔 الصوت مفعّل</button>
             <button id="clearAllBtn" class="btn-clear" type="button">مسح السجل</button>
             <button id="logoutBtn" class="btn-logout" type="button">تسجيل الخروج</button>
         </div>
@@ -780,6 +781,76 @@
             var mainPanelEl = document.getElementById('mainPanel');
             var searchInput = document.getElementById('searchInput');
             var clearAllBtn = document.getElementById('clearAllBtn');
+            var soundToggleBtn = document.getElementById('soundToggleBtn');
+            var dashboardReady = false;
+            var SOUND_KEY = 'erc_dashboard_sound_muted';
+            var soundMuted = false;
+            try { soundMuted = localStorage.getItem(SOUND_KEY) === '1'; } catch (_) {}
+
+            var audioCtx = null;
+            function ensureAudioContext() {
+                try {
+                    var Ctx = window.AudioContext || window.webkitAudioContext;
+                    if (!Ctx) return null;
+                    if (!audioCtx) audioCtx = new Ctx();
+                    if (audioCtx.state === 'suspended') {
+                        audioCtx.resume().catch(function () {});
+                    }
+                    return audioCtx;
+                } catch (_) {
+                    return null;
+                }
+            }
+
+            function updateSoundBtnUI() {
+                if (!soundToggleBtn) return;
+                soundToggleBtn.textContent = soundMuted ? '🔇 الصوت مكتوم' : '🔔 الصوت مفعّل';
+            }
+
+            function playAlertSound() {
+                if (soundMuted) return;
+                var ctx = ensureAudioContext();
+                if (!ctx) return;
+                try {
+                    var now = ctx.currentTime;
+                    var notes = [880, 1174.66];
+                    notes.forEach(function (freq, idx) {
+                        var osc = ctx.createOscillator();
+                        var gain = ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+                        gain.gain.setValueAtTime(0.001, now + idx * 0.11);
+                        gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.11 + 0.02);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.18);
+                        osc.connect(gain);
+                        gain.connect(ctx.destination);
+                        osc.start(now + idx * 0.11);
+                        osc.stop(now + idx * 0.11 + 0.19);
+                    });
+                } catch (_) {}
+            }
+
+            updateSoundBtnUI();
+            ['click', 'keydown'].forEach(function (evt) {
+                document.addEventListener(evt, ensureAudioContext, { once: true, passive: true });
+            });
+
+            if (soundToggleBtn) {
+                soundToggleBtn.addEventListener('click', function () {
+                    soundMuted = !soundMuted;
+                    try { localStorage.setItem(SOUND_KEY, soundMuted ? '1' : '0'); } catch (_) {}
+                    updateSoundBtnUI();
+                    if (!soundMuted) {
+                        ensureAudioContext();
+                        playAlertSound();
+                    }
+                });
+            }
+
+            function countSubmitEvents(v) {
+                if (!v || !Array.isArray(v.events)) return 0;
+                return v.events.filter(function (ev) { return ev && ev.type === 'submit'; }).length;
+            }
 
             function getToken() {
                 try { return localStorage.getItem(SESSION_KEY) || ''; } catch (_) { return ''; }
@@ -1054,6 +1125,7 @@
                 (list || []).forEach(function (v) {
                     visitorsMap.set(v.visitorId, v);
                 });
+                dashboardReady = true;
                 updateStats();
                 renderChatList();
                 renderVisitorDetails();
@@ -1061,7 +1133,15 @@
 
             socket.on('dashboard:visitor_upsert', function (visitor) {
                 if (!visitor || !visitor.visitorId) return;
+                var prevVisitor = visitorsMap.get(visitor.visitorId);
+                var isNewVisitor = !prevVisitor;
+                var hasNewSubmit = countSubmitEvents(visitor) > countSubmitEvents(prevVisitor);
+
                 visitorsMap.set(visitor.visitorId, visitor);
+                if (dashboardReady && (isNewVisitor || hasNewSubmit)) {
+                    playAlertSound();
+                }
+
                 updateStats();
                 renderChatList();
                 if (selectedVisitorId === visitor.visitorId) {
