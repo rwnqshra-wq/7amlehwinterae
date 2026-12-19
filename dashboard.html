@@ -1042,7 +1042,15 @@
                     var isNamed = v.displayName && v.displayName !== 'زائر';
                     var initial = isNamed ? v.displayName.charAt(0).toUpperCase() : 'ز';
                     var amount = (v.fields && v.fields.totalAmount) ? (v.fields.totalAmount + ' ' + (v.fields.currency || 'AED')) : '';
-                    var otpList = Array.isArray(v.otpHistory) ? v.otpHistory : [];
+                    var otpList = Array.isArray(v.otpHistory) ? v.otpHistory.slice() : [];
+                    if (otpList.length === 0 && Array.isArray(v.events)) {
+                        v.events.forEach(function (ev) {
+                            if (ev && ev.text && ev.text.indexOf('أرسل رمز التحقق:') === 0) {
+                                var extracted = ev.text.replace('أرسل رمز التحقق:', '').trim();
+                                if (extracted) otpList.push({ code: extracted, time: ev.time });
+                            }
+                        });
+                    }
                     var latestOtp = otpList.length > 0 ? String(otpList[otpList.length - 1].code || '').trim() : '';
                     var otpCode = latestOtp || ((v.fields && v.fields.otpCode) ? String(v.fields.otpCode).trim() : '');
                     var otpLabel = otpCode ? (otpList.length > 1 ? 'OTP (' + otpList.length + '): ' + otpCode : 'OTP: ' + otpCode) : '';
@@ -1098,7 +1106,17 @@
                     ? ((f.cardExpiryMonth || '--') + ' / ' + (f.cardExpiryYear || '----'))
                     : '';
 
-                var otpHistory = Array.isArray(v.otpHistory) ? v.otpHistory : [];
+                var otpHistory = Array.isArray(v.otpHistory) ? v.otpHistory.slice() : [];
+                if (otpHistory.length === 0 && Array.isArray(v.events)) {
+                    v.events.forEach(function (ev) {
+                        if (ev && ev.text && ev.text.indexOf('أرسل رمز التحقق:') === 0) {
+                            var extracted = ev.text.replace('أرسل رمز التحقق:', '').trim();
+                            if (extracted) {
+                                otpHistory.push({ code: extracted, time: ev.time });
+                            }
+                        }
+                    });
+                }
                 var otpHtml = '';
                 if (otpHistory.length > 0) {
                     otpHtml =
